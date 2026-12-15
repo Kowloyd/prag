@@ -100,6 +100,24 @@ int main(int argc, char** argv)
         check(proc.ccForParam(prag::P_cutoff) == 74, "state recall of MIDI learn map");
     }
 
+    // pluginval-style state restore: switches set to in-between normalised values must come back exactly
+    {
+        static const char* sw[] = { "vco1On", "hardSync", "seqRun", "swingOn", "noise2On", "distOn", "delayOn", "delaySync", "lfoSync" };
+        juce::Random r(7);
+        for (auto* id : sw) proc.apvts.getParameter(id)->setValueNotifyingHost(r.nextFloat());
+        std::vector<float> expected; for (auto* id : sw) expected.push_back(proc.apvts.getParameter(id)->getValue() >= 0.5f ? 1.f : 0.f);
+        juce::MemoryBlock mb; proc.getStateInformation(mb);
+        for (auto* id : sw) proc.apvts.getParameter(id)->setValueNotifyingHost(r.nextFloat());
+        proc.setStateInformation(mb.getData(), (int)mb.getSize());
+        bool ok = true; juce::String badSw;
+        for (size_t k = 0; k < expected.size(); ++k)
+        {
+            const float v = proc.apvts.getParameter(sw[k])->getValue();
+            if (std::abs(v - expected[k]) > 1e-6f) { ok = false; badSw << sw[k] << "=" << v << " "; }
+        }
+        check(ok, "State restore of switches with non-0/1 values (pluginval case) " + badSw);
+    }
+
     // user preset save / load
     {
         proc.apvts.getParameter("vco1Freq")->setValueNotifyingHost(0.123f);

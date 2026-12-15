@@ -264,6 +264,19 @@ void PragProcessor::setStateInformation(const void* data, int sizeInBytes)
     presets.setCurrentByName(xml->getStringAttribute("preset"));
     xml->deleteAllChildElementsWithTagName("MIDILEARN");
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
+
+    // JUCE's AudioParameterBool keeps the raw normalised value it was given (e.g. 0.77) and the
+    // value-tree restore skips it when the snapped value already matches. Force every switch to
+    // exactly 0 or 1 so hosts read back precisely what was saved (found by pluginval).
+    for (int i = 0; i < NUM_PARAMS; ++i)
+    {
+        if (kParams[i].kind != Kind::Bool || params[(size_t)i] == nullptr) continue;
+        const auto child = apvts.state.getChildWithProperty("id", kParams[i].id);
+        const float saved = child.isValid() ? (float)child.getProperty("value", kParams[i].def) : kParams[i].def;
+        const float target = saved > 0.5f ? 1.f : 0.f;
+        if (! juce::approximatelyEqual(params[(size_t)i]->getValue(), target))
+            params[(size_t)i]->setValueNotifyingHost(target);
+    }
 }
 
 juce::AudioProcessorEditor* PragProcessor::createEditor() { return new PragEditor(*this); }
