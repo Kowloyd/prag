@@ -72,7 +72,7 @@ jobs:
           set +e
           auval -strict -v aumu Prg1 Prag > auval.log 2>&1; rc=$?
           set -e
-          msg=$(tail -c 6000 auval.log | sed 's/%/%25/g' | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+          msg=$(tail -c 6000 auval.log | awk 'BEGIN{ORS=""} {gsub(/%/,"%25"); gsub(/\r/,""); print $0 "%0A"}')
           if [ $rc -eq 0 ]; then echo "::notice title=auval PASSED::$msg"; else echo "::error title=auval FAILED (exit $rc)::$msg"; fi
           exit $rc
 
@@ -88,8 +88,8 @@ jobs:
           if command -v unzip >/dev/null; then unzip -q -o pv.zip; else 7z x -y pv.zip > /dev/null; fi
           report() {   # publish the validator output as an annotation (readable without login)
             local name="$1" rc="$2" log="$3"
-            local fails=$(grep -n -i -E "fail|error|!!!" "$log" | head -40 | sed 's/%/%25/g' | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
-            local tailtxt=$(tail -c 5000 "$log" | sed 's/%/%25/g' | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+            local fails=$(grep -n -i -E "fail|error|!!!" "$log" | head -40 | awk 'BEGIN{ORS=""} {gsub(/%/,"%25"); gsub(/\r/,""); print $0 "%0A"}')
+            local tailtxt=$(tail -c 5000 "$log" | awk 'BEGIN{ORS=""} {gsub(/%/,"%25"); gsub(/\r/,""); print $0 "%0A"}')
             if [ "$rc" -eq 0 ]; then echo "::notice title=$name PASSED::$tailtxt"
             else echo "::error title=$name FAILED (exit $rc) - matches::$fails"; echo "::error title=$name FAILED (exit $rc) - tail::$tailtxt"; fi
           }
