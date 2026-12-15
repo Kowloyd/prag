@@ -15,11 +15,11 @@ jobs:
             name: Linux-x86_64
           - os: windows-2022
             name: Windows-x64
-          - os: macos-14            # Apple Silicon runner: native arm64 build + Intel slice (universal)
+          - os: macos-15            # Apple Silicon runner: native arm64 build + Intel slice (universal)
             name: macOS-Universal
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Linux dependencies
         if: runner.os == 'Linux'
@@ -67,24 +67,43 @@ jobs:
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R build/PRAG_artefacts/Release/AU/PRAG.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
-          sleep 2
-          auval -a | grep -i prag
-          auval -strict -v aumu Prg1 Prag
+          sleep 3
+          auval -a | grep -i prag || true
+          set +e
+          auval -strict -v aumu Prg1 Prag > auval.log 2>&1; rc=$?
+          set -e
+          msg=$(tail -c 6000 auval.log | sed 's/%/%25/g' | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+          if [ $rc -eq 0 ]; then echo "::notice title=auval PASSED::$msg"; else echo "::error title=auval FAILED (exit $rc)::$msg"; fi
+          exit $rc
 
       - name: pluginval (VST3, and AU on macOS)
         shell: bash
         run: |
           case "$RUNNER_OS" in
-            Linux)   curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip; unzip -q pv.zip; PV="xvfb-run -a ./pluginval";;
-            Windows) curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip; unzip -q pv.zip; PV="./pluginval.exe";;
-            macOS)   curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; unzip -q pv.zip; PV="./pluginval.app/Contents/MacOS/pluginval";;
+            Linux)   ZIP=pluginval_Linux.zip;   PV="xvfb-run -a ./pluginval";;
+            Windows) ZIP=pluginval_Windows.zip; PV="./pluginval.exe";;
+            macOS)   ZIP=pluginval_macOS.zip;   PV="./pluginval.app/Contents/MacOS/pluginval";;
           esac
-          $PV --strictness-level 10 --timeout-ms 600000 --validate build/PRAG_artefacts/Release/VST3/PRAG.vst3
+          curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/latest/download/$ZIP"
+          if command -v unzip >/dev/null; then unzip -q -o pv.zip; else 7z x -y pv.zip > /dev/null; fi
+          report() {   # publish the validator output as an annotation (readable without login)
+            local name="$1" rc="$2" log="$3"
+            local fails=$(grep -n -i -E "fail|error|!!!" "$log" | head -40 | sed 's/%/%25/g' | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+            local tailtxt=$(tail -c 5000 "$log" | sed 's/%/%25/g' | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+            if [ "$rc" -eq 0 ]; then echo "::notice title=$name PASSED::$tailtxt"
+            else echo "::error title=$name FAILED (exit $rc) - matches::$fails"; echo "::error title=$name FAILED (exit $rc) - tail::$tailtxt"; fi
+          }
+          set +e
+          $PV --strictness-level 10 --timeout-ms 600000 --validate build/PRAG_artefacts/Release/VST3/PRAG.vst3 > pv_vst3.log 2>&1; rc1=$?
+          report "pluginval VST3 $RUNNER_OS" $rc1 pv_vst3.log
+          rc2=0
           if [ "$RUNNER_OS" == "macOS" ]; then
-            $PV --strictness-level 10 --timeout-ms 600000 --validate ~/Library/Audio/Plug-Ins/Components/PRAG.component
+            $PV --strictness-level 10 --timeout-ms 600000 --validate ~/Library/Audio/Plug-Ins/Components/PRAG.component > pv_au.log 2>&1; rc2=$?
+            report "pluginval AU" $rc2 pv_au.log
           fi
+          [ $rc1 -eq 0 ] && [ $rc2 -eq 0 ]
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: PRAG-${{ matrix.name }}
@@ -94,3 +113,5 @@ jobs:
             build/PRAG_artefacts/Release/LV2
             build/PRAG_artefacts/Release/Standalone
             shots
+            pv_*.log
+            auval.log
