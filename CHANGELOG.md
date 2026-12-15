@@ -16,6 +16,7 @@ The audit covered the whole project: the DSP engine, sequencer, MIDI, plugin wra
 | 7 | GUI | Zoom offered no 75 % or 125 % step. | Zoom now has 13 steps from 50 % to 150 %, including 75 % and 125 %. |
 | 8 | Compiler | `-Wswitch-enum` and `-Wfloat-equal` warnings in the engine; a shadowed local in a test. | Fixed. Zero compiler warnings in the project's own code. |
 | 9 | Build | The macOS AU had never been validated, and there was no automated plugin validation. | CI now runs `auval -strict`, `pluginval` (strictness 10) and an arm64 check. |
+| 10 | State | Found by pluginval: switch parameters set to in-between values (e.g. 0.77) were not restored exactly on `setStateInformation`, because `AudioParameterBool` keeps the raw value and the APVTS restore skips it. | Fixed. Switches are forced to exactly 0/1 after restore; covered by a regression test. |
 
 No architectural changes were needed. The DSP, presets and sound character are unchanged. Only the swing amount is affected: a preset that uses swing now swings identically in every clock mode.
 

@@ -15,12 +15,12 @@ All work was done in a Linux x86_64 build environment. No macOS or Windows machi
 
 | Platform | Arch | Format | Status | Notes |
 |---|---|---|---|---|
-| Linux | x86_64 | VST3 | **COMPILED**, **VALIDATED** (own integration suite, 38 checks) | Built with GCC, JUCE 8.0.4, Release + LTO. Zero compiler warnings in project code. pluginval could not be run in this environment (see limitations); it runs in CI. |
+| Linux | x86_64 | VST3 | **COMPILED**, **VALIDATED** | Built locally and in GitHub Actions (ubuntu-22.04, GCC, JUCE 8.0.4, Release + LTO). Zero compiler warnings in project code. In CI: engine test (100 presets), integration suite (39/39) and **pluginval strictness 10: PASSED**. |
 | Linux | x86_64 | LV2 | **COMPILED** | Not separately validated. |
 | Linux | x86_64 | Standalone | **COMPILED** | This environment lacked ALSA/JACK headers, so the binary shipped from here has no audio device backend. A normal Linux build (README packages) has one. |
-| macOS | arm64 + x86_64 (universal) | AU | **NOT YET TESTED** | Fully configured (`kAudioUnitType_MusicDevice`, manufacturer `Prag`, subtype `Prg1`). The CI job on an Apple Silicon runner builds it, checks with `lipo` that it contains arm64, then runs `auval -strict -v aumu Prg1 Prag` and pluginval. |
+| macOS | arm64 + x86_64 (universal) | AU | **NOT YET TESTED** | Fully configured (`kAudioUnitType_MusicDevice`, manufacturer `Prag`, subtype `Prg1`). The CI job (macos-15, Apple Silicon) builds it, checks with `lipo` that it contains arm64, then runs `auval -strict -v aumu Prg1 Prag` and pluginval. **GitHub did not assign a macOS runner to this repository** (the macos-14 label was rejected as unsupported, and macos-15 jobs stayed queued for more than 25 minutes), so this job has not run yet. |
 | macOS | arm64 + x86_64 | VST3 | **NOT YET TESTED** | Built and pluginval-validated by the same CI job. |
-| Windows 10/11 | x64 | VST3 | **NOT YET TESTED** | The CI job builds it with Visual Studio 2022 x64 and runs both test suites and pluginval. |
+| Windows 10/11 | x64 | VST3 | **COMPILED**, **VALIDATED** | Built in GitHub Actions (windows-2022, Visual Studio 2022, x64). Engine test (100 presets), integration suite (39/39) and **pluginval strictness 10: PASSED**. Not yet loaded in a Windows DAW. |
 
 ## DAW matrix
 
@@ -97,15 +97,15 @@ All work was done in a Linux x86_64 build environment. No macOS or Windows machi
 | Repeated entries | work |
 | Bounds 20–300 | enforced |
 
-Total: 38/38 PASS.
+Total: 39/39 PASS (includes the pluginval-style switch state-restore regression test).
 
 ### Code review only (not measured)
 - LFO tempo sync. The rate comes from the effective BPM, and in DAW sync while playing the phase is locked to the PPQ position.
 - Absence of data races. GUI ↔ audio exchange uses atomics only: parameter values, step, meter, BPM, trigger flags and the CC map.
 
 ## Remaining limitations / open items
-1. **macOS AU/VST3 and Windows VST3 are unverified here.** No Mac or Windows machine was available. CI is set up to build and validate them (`auval`, `pluginval`, arm64 check). Its results must be reviewed before release.
-2. **pluginval was not run locally.** Executing the downloaded validator binary was blocked by this environment's safety policy, so it runs in CI instead.
+1. **macOS AU/VST3 are unverified.** The CI job is ready but GitHub has not given the repository a macOS runner. Re-run the workflow (Actions → Build and validate PRAG → Re-run) or check the account's Actions settings. Alternatively, run the README build plus `auval -strict -v aumu Prg1 Prag` on any Apple Silicon Mac.
+2. **pluginval** runs in CI; running the downloaded binary locally was blocked by this environment's safety policy. Its first CI run found one real bug: switch (on/off) parameters set to in-between normalised values were not restored exactly by `setStateInformation`. It was fixed and covered by a regression test, and pluginval now passes on Linux and Windows.
 3. **No DAW testing has been done** (Logic, Cubase, Live, Reaper, Bitwig).
 4. **Logic Pro and MIDI out.** Logic does not route MIDI output from AU instruments. The sequencer's MIDI OUT works in VST3 hosts that support instrument MIDI out (e.g. Reaper, Bitwig, Cubase); in Logic only the audio is available.
 5. **Unsigned binaries.** The macOS builds are not code-signed or notarised. Use `xattr -dr com.apple.quarantine` or add signing in CI before public distribution.
