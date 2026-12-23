@@ -102,6 +102,7 @@ Nepotpisani macOS build: `xattr -dr com.apple.quarantine PRAG.vst3 PRAG.componen
 ### Gotovi paketi i release
 - Svaki CI krug pravi ZIP paket po platformi (`PRAG-Linux-x86_64.zip`, `PRAG-Windows-x64.zip`, `PRAG-macOS-Universal.zip`) sa pluginovima, Standalone aplikacijom i dokumentacijom. Paketi su u *Actions → krug → Artifacts*.
 - **Objava verzije:** `git tag v1.2.1 && git push origin v1.2.1`. Kad sva tri builda prođu, CI napravi GitHub Release sa ta tri paketa.
+- **Izbor platforme:** *Run workflow → platforms* (all / windows / linux / macos), ili oznaka u commit poruci: `[windows]`, `[linux]` ili `[macos]` gradi samo tu platformu.
 - **macOS runner po izboru:** *Actions → Build and validate PRAG → Run workflow → mac_runner* (`macos-15`, `macos-26` = Apple Silicon, `macos-15-intel` = Intel). Svaki izbor pravi isti universal binary (arm64 + x86_64); na Intel runneru `auval` provjerava x86_64 dio.
 - **Potpisivanje i notarizacija (opciono):** dodaj repository secrets `MACOS_SIGN_ID` (npr. "Developer ID Application: Ime (TEAMID)"), `MACOS_CERT_P12` (base64 .p12), `MACOS_CERT_PASSWORD`, a za notarizaciju i `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`. Bez njih se ti koraci preskaču.
 

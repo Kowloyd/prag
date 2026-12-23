@@ -3,6 +3,7 @@
 ## 1.2.1 — Release pipeline and demo tools
 - CI: the macOS runner can be chosen when starting the workflow by hand (Apple Silicon `macos-15` / `macos-26`, or Intel `macos-15-intel`), because Apple Silicon runners were unavailable.
 - CI: a newer push cancels queued or running jobs for the same branch; each job has a 120-minute limit.
+- CI: platform selection via the *Run workflow* input or a `[windows]` / `[linux]` / `[macos]` tag in the commit message.
 - CI: every run packages a ZIP per platform (plugins, Standalone app, documentation).
 - CI: pushing a `v*` tag publishes a GitHub Release with the three packages, once all three builds have passed.
 - CI: optional macOS code signing (Developer ID, hardened runtime) and notarisation, enabled only when the signing secrets are present.
