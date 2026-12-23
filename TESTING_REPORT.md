@@ -1,4 +1,4 @@
-# PRAG 1.2.0 — Compatibility and testing report
+# PRAG 1.2.1 — Compatibility and testing report
 
 Statuses used in this report:
 
@@ -103,8 +103,11 @@ Total: 39/39 PASS (includes the pluginval-style switch state-restore regression 
 - LFO tempo sync. The rate comes from the effective BPM, and in DAW sync while playing the phase is locked to the PPQ position.
 - Absence of data races. GUI ↔ audio exchange uses atomics only: parameter values, step, meter, BPM, trigger flags and the CC map.
 
+## 1.2.1 note
+1.2.1 changes only the CI pipeline (macOS runner choice, packaging, release, optional signing) and adds a demo tool. Plugin code, DSP, presets and GUI are identical to the 1.2.0 code validated above. As requested, the new pipeline was **not run** when 1.2.1 was pushed (the commit is marked `[skip ci]`). It has been syntax-checked only. Its first run happens on the next push, a manual *Run workflow* or a `v*` tag.
+
 ## Remaining limitations / open items
-1. **macOS AU/VST3 are unverified.** The CI job is ready but GitHub has not given the repository a macOS runner. Re-run the workflow (Actions → Build and validate PRAG → Re-run) or check the account's Actions settings. Alternatively, run the README build plus `auval -strict -v aumu Prg1 Prag` on any Apple Silicon Mac.
+1. **macOS AU/VST3 are unverified.** GitHub did not assign an Apple Silicon runner. Start *Actions → Build and validate PRAG → Run workflow* and choose `mac_runner` (`macos-15-intel` is usually available). Alternatively, run the README build plus `auval -strict -v aumu Prg1 Prag` on any Mac.
 2. **pluginval** runs in CI; running the downloaded binary locally was blocked by this environment's safety policy. Its first CI run found one real bug: switch (on/off) parameters set to in-between normalised values were not restored exactly by `setStateInformation`. It was fixed and covered by a regression test, and pluginval now passes on Linux and Windows.
 3. **No DAW testing has been done** (Logic, Cubase, Live, Reaper, Bitwig).
 4. **Logic Pro and MIDI out.** Logic does not route MIDI output from AU instruments. The sequencer's MIDI OUT works in VST3 hosts that support instrument MIDI out (e.g. Reaper, Bitwig, Cubase); in Logic only the audio is available.

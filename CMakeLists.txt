@@ -6,7 +6,7 @@ if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
 endif()
 
-project(PRAG VERSION 1.2.0 LANGUAGES C CXX)
+project(PRAG VERSION 1.2.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -83,4 +83,14 @@ if(PRAG_BUILD_PLUGIN_TEST)
     target_compile_definitions(prag_plugin_test PRIVATE $<TARGET_PROPERTY:PRAG,COMPILE_DEFINITIONS>)
     target_compile_features(prag_plugin_test PRIVATE cxx_std_17)
     target_link_libraries(prag_plugin_test PRIVATE PRAG)
+endif()
+
+# Audio demo tools (no JUCE needed): per-preset demos and the multi-track demo song "Industrija"
+option(PRAG_BUILD_DEMOS "Build the offline audio demo renderers" OFF)
+if(PRAG_BUILD_DEMOS)
+    foreach(demo demo_render song_render)
+        add_executable(prag_${demo} tests/${demo}.cpp)
+        target_include_directories(prag_${demo} PRIVATE Source/engine)
+        target_compile_features(prag_${demo} PRIVATE cxx_std_17)
+    endforeach()
 endif()

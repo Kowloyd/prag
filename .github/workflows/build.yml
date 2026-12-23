@@ -2,8 +2,21 @@ name: Build and validate PRAG
 
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: "macOS runner (Apple Silicon: macos-15 / macos-26, Intel: macos-15-intel). Every choice builds a universal arm64 + x86_64 binary."
+        type: choice
+        options: [macos-15, macos-26, macos-15-intel]
+        default: macos-15
+
+# a newer push replaces a run that is still queued or running for the same branch
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -15,9 +28,18 @@ jobs:
             name: Linux-x86_64
           - os: windows-2022
             name: Windows-x64
-          - os: macos-15            # Apple Silicon runner: native arm64 build + Intel slice (universal)
+          - os: ${{ inputs.mac_runner || 'macos-15' }}
             name: macOS-Universal
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      # optional macOS code signing / notarisation: add these repository secrets to enable it
+      MACOS_SIGN_ID: ${{ secrets.MACOS_SIGN_ID }}
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
 
@@ -27,7 +49,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev \
             libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype6-dev libfontconfig1-dev \
-            libgl1-mesa-dev libcurl4-openssl-dev xvfb
+            libgl1-mesa-dev libcurl4-openssl-dev xvfb zip
 
       - name: Configure
         shell: bash
@@ -60,6 +82,31 @@ jobs:
           lipo -info build/PRAG_artefacts/Release/VST3/PRAG.vst3/Contents/MacOS/PRAG
           lipo -info build/PRAG_artefacts/Release/AU/PRAG.component/Contents/MacOS/PRAG
           lipo -info build/PRAG_artefacts/Release/AU/PRAG.component/Contents/MacOS/PRAG | grep -q arm64
+
+      - name: Code signing (macOS, only when signing secrets are set)
+        if: runner.os == 'macOS' && env.MACOS_SIGN_ID != ''
+        run: |
+          KC=$RUNNER_TEMP/prag.keychain-db
+          echo "$MACOS_CERT_P12" | base64 --decode > $RUNNER_TEMP/cert.p12
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          security import $RUNNER_TEMP/cert.p12 -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          for b in build/PRAG_artefacts/Release/VST3/PRAG.vst3 build/PRAG_artefacts/Release/AU/PRAG.component build/PRAG_artefacts/Release/Standalone/PRAG.app; do
+            codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_ID" "$b"
+            codesign --verify --strict --verbose=2 "$b"
+          done
+
+      - name: Notarisation (macOS, only when Apple ID secrets are set)
+        if: runner.os == 'macOS' && env.MACOS_SIGN_ID != '' && env.APPLE_ID != ''
+        run: |
+          for b in build/PRAG_artefacts/Release/VST3/PRAG.vst3 build/PRAG_artefacts/Release/AU/PRAG.component build/PRAG_artefacts/Release/Standalone/PRAG.app; do
+            ditto -c -k --keepParent "$b" $RUNNER_TEMP/notarize.zip
+            xcrun notarytool submit $RUNNER_TEMP/notarize.zip --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "$b"
+          done
 
       - name: Apple AU validation (auval) - required for Logic Pro
         if: runner.os == 'macOS'
@@ -103,15 +150,52 @@ jobs:
           fi
           [ $rc1 -eq 0 ] && [ $rc2 -eq 0 ]
 
+      - name: Package
+        shell: bash
+        run: |
+          R=build/PRAG_artefacts/Release
+          mkdir -p dist/PRAG
+          cp -R $R/VST3/PRAG.vst3 dist/PRAG/
+          [ -d $R/AU ]  && cp -R $R/AU/PRAG.component dist/PRAG/
+          [ -d $R/LV2 ] && cp -R $R/LV2/PRAG.lv2 dist/PRAG/
+          cp -R $R/Standalone/* dist/PRAG/
+          cp README.md CHANGELOG.md TESTING_REPORT.md dist/PRAG/
+          cd dist
+          case "$RUNNER_OS" in
+            macOS)   ditto -c -k --keepParent PRAG PRAG-${{ matrix.name }}.zip;;
+            Windows) 7z a -tzip PRAG-${{ matrix.name }}.zip PRAG > /dev/null;;
+            *)       zip -r -y -q PRAG-${{ matrix.name }}.zip PRAG;;
+          esac
+          ls -la
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: PRAG-dist-${{ matrix.name }}
+          path: dist/PRAG-${{ matrix.name }}.zip
+
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: PRAG-${{ matrix.name }}
+          name: PRAG-logs-${{ matrix.name }}
           path: |
-            build/PRAG_artefacts/Release/VST3
-            build/PRAG_artefacts/Release/AU
-            build/PRAG_artefacts/Release/LV2
-            build/PRAG_artefacts/Release/Standalone
             shots
             pv_*.log
             auval.log
+
+  # pushing a tag such as v1.2.1 publishes a GitHub Release with the three packages
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: PRAG-dist-*
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true

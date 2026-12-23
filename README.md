@@ -99,11 +99,22 @@ Nepotpisani macOS build: `xattr -dr com.apple.quarantine PRAG.vst3 PRAG.componen
 
 **Logic Pro:** kopiraj `PRAG.component` u `~/Library/Audio/Plug-Ins/Components`, pokreni Logic (ili `auval -a` u Terminalu da natjeraš ponovno skeniranje) i PRAG se pojavljuje pod *AU Instruments → PRAG Audio → PRAG*. Ručna provjera: `auval -strict -v aumu Prg1 Prag`.
 
+### Gotovi paketi i release
+- Svaki CI krug pravi ZIP paket po platformi (`PRAG-Linux-x86_64.zip`, `PRAG-Windows-x64.zip`, `PRAG-macOS-Universal.zip`) sa pluginovima, Standalone aplikacijom i dokumentacijom. Paketi su u *Actions → krug → Artifacts*.
+- **Objava verzije:** `git tag v1.2.1 && git push origin v1.2.1`. Kad sva tri builda prođu, CI napravi GitHub Release sa ta tri paketa.
+- **macOS runner po izboru:** *Actions → Build and validate PRAG → Run workflow → mac_runner* (`macos-15`, `macos-26` = Apple Silicon, `macos-15-intel` = Intel). Svaki izbor pravi isti universal binary (arm64 + x86_64); na Intel runneru `auval` provjerava x86_64 dio.
+- **Potpisivanje i notarizacija (opciono):** dodaj repository secrets `MACOS_SIGN_ID` (npr. "Developer ID Application: Ime (TEAMID)"), `MACOS_CERT_P12` (base64 .p12), `MACOS_CERT_PASSWORD`, a za notarizaciju i `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`. Bez njih se ti koraci preskaču.
+
 **GitHub Actions** (`.github/workflows/build.yml`) na svaki push gradi sve tri platforme, pokreće oba testa, provjerava da macOS build sadrži arm64, radi Apple `auval -strict` za AU i `pluginval` (strictness 10) za VST3/AU, i daje gotove pluginove kao artefakte.
 
 ### Testovi
 - `prag_render_test` — renderuje svih 100 preseta kroz engine (bez JUCE-a), provjerava NaN/nivoe/CPU.
 - `-DPRAG_BUILD_PLUGIN_TEST=ON` → `prag_plugin_test` — vozi pravi plugin kao DAW: svih 100 preseta, MIDI learn, MIDI out, čuvanje stanja, korisnički preseti, RANDOM, 44.1 kHz/64 samplova, sample-accurate provjera sinhronizacije (6 tempa, 12 podjela, swing, promjena tempa, stop/start, delay sync), GUI na 50/75/100/125/150 % i unos tempa tastaturom.
+
+### Audio demo
+`-DPRAG_BUILD_DEMOS=ON` pravi dva alata koji ne trebaju JUCE:
+- `prag_demo_render <folder>` — WAV primjer za svaki od 100 preseta i demo reel.
+- `prag_song_render <fajl.wav>` — demo numera "Industrija" (124 BPM, 13 PRAG instanci: bubnjevi, bas, sekvenca, akordi, pad, zvona, lead, teksture).
 
 Pogledaj i `CHANGELOG.md` (sve izmjene) i `TESTING_REPORT.md` (šta je kompajlirano, validirano i testirano, i šta nije).
 
@@ -112,7 +123,7 @@ Pogledaj i `CHANGELOG.md` (sve izmjene) i `TESTING_REPORT.md` (šta je kompajlir
 ```
 Source/engine/   DSP (čisti C++, bez zavisnosti): ParamDefs, PragDSP, PragFX, PragEngine, FactoryPresets
 Source/plugin/   JUCE omotač: PluginProcessor, PluginEditor (GUI), PresetManager
-tests/           render_test.cpp, plugin_test.cpp, demo_render.cpp
+tests/           render_test.cpp, plugin_test.cpp, demo_render.cpp, song_render.cpp
 assets/          PRAG logo (original, light version, transparent ink + pearl variants)
 ```
 
